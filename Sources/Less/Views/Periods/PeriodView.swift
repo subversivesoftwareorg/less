@@ -56,7 +56,7 @@ struct PeriodView: View {
                         .font(.headline)
 
                     ForEach(lineItems) { item in
-                        LineItemRow(item: item)
+                        LineItemRow(item: item, onChanged: { loadData() })
                     }
                 } else {
                     ContentUnavailableView {

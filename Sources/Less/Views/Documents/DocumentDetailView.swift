@@ -145,8 +145,13 @@ struct LineItemRow: View {
 
     @State private var isEditingDate = false
     @State private var isEditingAmount = false
+    @State private var isEditingVendor = false
     @State private var editDate: Date = .now
     @State private var editAmount: String = ""
+    @State private var editVendor: String = ""
+    @State private var errorMessage: String?
+    @State private var vendorName: String?
+    @State private var categories: [SpendingCategory] = []
 
     var body: some View {
         HStack {
@@ -155,14 +160,38 @@ struct LineItemRow: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
+                    // Editable vendor
+                    if isEditingVendor {
+                        TextField("Vendor", text: $editVendor)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 160)
+                            .onSubmit { saveVendor() }
+                            .onExitCommand { cancelEditing() }
+
+                        Button("Done") { saveVendor() }
+                            .font(.caption)
+                            .buttonStyle(.borderless)
+                    } else {
+                        Text(vendorName ?? "No vendor")
+                            .font(.caption)
+                            .foregroundStyle(vendorName == nil ? .tertiary : .secondary)
+                            .onTapGesture { beginEditingVendor() }
+                            .help("Click to edit vendor")
+                    }
+
                     // Editable date
                     if isEditingDate {
-                        DatePicker("", selection: $editDate, displayedComponents: .date)
+                        DatePicker(
+                            "",
+                            selection: $editDate,
+                            in: LineItemFieldValidator.dateRange(now: .now, calendar: .current),
+                            displayedComponents: .date
+                        )
                             .labelsHidden()
                             .datePickerStyle(.field)
                             .frame(width: 110)
                             .onSubmit { saveDate() }
-                            .onExitCommand { isEditingDate = false }
+                            .onExitCommand { cancelEditing() }
 
                         Button("Done") { saveDate() }
                             .font(.caption)
@@ -171,11 +200,24 @@ struct LineItemRow: View {
                         Text(item.date, format: .dateTime.month().day().year())
                             .font(.caption)
                             .foregroundStyle(.tertiary)
-                            .onTapGesture {
-                                editDate = item.date
-                                isEditingDate = true
-                            }
+                            .onTapGesture { beginEditingDate() }
                             .help("Click to edit date")
+                    }
+
+                    // Category, chosen from a menu
+                    if !categories.isEmpty {
+                        Picker("Category", selection: categorySelection) {
+                            Text("Uncategorized").tag(Int64?.none)
+                            Divider()
+                            ForEach(categories) { category in
+                                Text(category.name).tag(category.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .controlSize(.small)
+                        .fixedSize()
+                        .help("Change category")
                     }
 
                     if let qty = item.quantity, let unit = item.unit {
@@ -183,6 +225,12 @@ struct LineItemRow: View {
                             .font(.caption)
                             .foregroundStyle(ConsumptionType.from(unit: unit).color)
                     }
+                }
+
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
             }
 
@@ -198,7 +246,7 @@ struct LineItemRow: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 80)
                             .onSubmit { saveAmount() }
-                            .onExitCommand { isEditingAmount = false }
+                            .onExitCommand { cancelEditing() }
 
                         Button("Done") { saveAmount() }
                             .font(.caption)
@@ -208,10 +256,7 @@ struct LineItemRow: View {
                     Text(item.amount, format: .currency(code: "USD"))
                         .fontWeight(.medium)
                         .foregroundStyle(item.amount < 0 ? .green : .primary)
-                        .onTapGesture {
-                            editAmount = String(format: "%.2f", item.amount)
-                            isEditingAmount = true
-                        }
+                        .onTapGesture { beginEditingAmount() }
                         .help("Click to edit amount")
 
                     Text(item.amount >= 0 ? "cost" : "credit")
@@ -223,17 +268,27 @@ struct LineItemRow: View {
         .padding(.vertical, 4)
         .padding(.horizontal, 8)
         .background(Color.primary.opacity(0.02), in: RoundedRectangle(cornerRadius: 6))
+        .task {
+            categories = (try? database.allCategories()) ?? []
+        }
+        .task(id: item.vendorId) {
+            vendorName = item.vendorId.flatMap { try? database.vendor(id: $0) }?.name
+        }
         .contextMenu {
             Button {
-                editDate = item.date
-                isEditingDate = true
+                beginEditingVendor()
+            } label: {
+                Label("Edit Vendor", systemImage: "storefront")
+            }
+
+            Button {
+                beginEditingDate()
             } label: {
                 Label("Edit Date", systemImage: "calendar")
             }
 
             Button {
-                editAmount = String(format: "%.2f", item.amount)
-                isEditingAmount = true
+                beginEditingAmount()
             } label: {
                 Label("Edit Amount", systemImage: "dollarsign.circle")
             }
@@ -262,21 +317,83 @@ struct LineItemRow: View {
         }
     }
 
-    private func saveDate() {
-        guard let id = item.id else { return }
-        try? database.updateLineItem(id, date: editDate)
+    // MARK: - Editing
+
+    private func beginEditingVendor() {
+        cancelEditing()
+        editVendor = vendorName ?? ""
+        isEditingVendor = true
+    }
+
+    private func beginEditingDate() {
+        cancelEditing()
+        editDate = item.date
+        isEditingDate = true
+    }
+
+    private func beginEditingAmount() {
+        cancelEditing()
+        editAmount = LineItemFieldValidator.amountText(item.amount, locale: .current)
+        isEditingAmount = true
+    }
+
+    private func cancelEditing() {
+        isEditingVendor = false
         isEditingDate = false
-        onChanged?()
+        isEditingAmount = false
+        errorMessage = nil
+    }
+
+    /// Saves the category as soon as one is picked from the menu.
+    private var categorySelection: Binding<Int64?> {
+        Binding(
+            get: { item.categoryId },
+            set: { newValue in
+                guard newValue != item.categoryId else { return }
+                save(LineItemFieldValidator.categoryId(newValue, among: categories)) { id, categoryId in
+                    try database.updateLineItemCategory(id, categoryId: categoryId)
+                }
+            }
+        )
+    }
+
+    private func saveVendor() {
+        save(LineItemFieldValidator.vendorName(from: editVendor)) { id, name in
+            try database.updateLineItemVendor(id, vendorName: name)
+        }
+    }
+
+    private func saveDate() {
+        save(LineItemFieldValidator.date(editDate, now: .now, calendar: .current)) { id, date in
+            try database.updateLineItem(id, date: date)
+        }
     }
 
     private func saveAmount() {
-        guard let id = item.id, let newAmount = Double(editAmount) else {
-            isEditingAmount = false
-            return
+        save(LineItemFieldValidator.amount(from: editAmount, locale: .current)) { id, amount in
+            try database.updateLineItem(id, amount: amount)
         }
-        try? database.updateLineItem(id, amount: newAmount)
-        isEditingAmount = false
-        onChanged?()
+    }
+
+    /// Persist a validated value. Invalid input keeps the editor open with
+    /// the reason shown; a database error is shown too rather than dropped.
+    private func save<Value>(
+        _ validated: Result<Value, LineItemFieldValidator.ValidationError>,
+        _ write: (Int64, Value) throws -> Void
+    ) {
+        guard let id = item.id else { return }
+        switch validated {
+        case .failure(let error):
+            errorMessage = error.localizedDescription
+        case .success(let value):
+            do {
+                try write(id, value)
+                cancelEditing()
+                onChanged?()
+            } catch {
+                errorMessage = "Couldn't save: \(error.localizedDescription)"
+            }
+        }
     }
 
     private func openSourceDocument() {

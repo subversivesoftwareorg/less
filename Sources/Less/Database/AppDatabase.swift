@@ -388,6 +388,45 @@ extension AppDatabase {
             try db.execute(sql: sql, arguments: StatementArguments(args)!)
         }
     }
+
+    /// Point a line item at the vendor with this name, or clear its vendor
+    /// when the name is nil. Matches existing vendors the way imports do
+    /// (case-insensitive, trimmed) and creates one if there is no match, all
+    /// in one transaction.
+    func updateLineItemVendor(_ id: Int64, vendorName: String?) throws {
+        try dbQueue.write { db in
+            var vendorId: Int64?
+            if let vendorName {
+                let normalized = Vendor.normalizedName(for: vendorName)
+                if let existing = try Vendor.filter(Column("normalizedName") == normalized).fetchOne(db) {
+                    vendorId = existing.id
+                } else {
+                    var vendor = Vendor(
+                        name: vendorName,
+                        normalizedName: normalized,
+                        isSubscription: false,
+                        notes: ""
+                    )
+                    try vendor.insert(db)
+                    vendorId = vendor.id
+                }
+            }
+            try db.execute(
+                sql: "UPDATE lineItem SET vendorId = ? WHERE id = ?",
+                arguments: [vendorId, id]
+            )
+        }
+    }
+
+    /// Set a line item's category, or clear it when nil.
+    func updateLineItemCategory(_ id: Int64, categoryId: Int64?) throws {
+        try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE lineItem SET categoryId = ? WHERE id = ?",
+                arguments: [categoryId, id]
+            )
+        }
+    }
 }
 
 // MARK: - Category Queries
@@ -433,6 +472,12 @@ extension AppDatabase {
     func allVendors() throws -> [Vendor] {
         try dbQueue.read { db in
             try Vendor.order(Column("name").asc).fetchAll(db)
+        }
+    }
+
+    func vendor(id: Int64) throws -> Vendor? {
+        try dbQueue.read { db in
+            try Vendor.fetchOne(db, id: id)
         }
     }
 
