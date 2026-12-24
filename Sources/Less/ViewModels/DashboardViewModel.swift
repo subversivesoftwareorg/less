@@ -17,6 +17,8 @@ struct ConsumptionSummary {
     var currentMonthSpending: Double = 0
     var categoryBreakdown: [(category: SpendingCategory, amount: Double)] = []
     var monthlyTotals: [(year: Int, month: Int, total: Double)] = []
+    var spendingTrendMonths: [SpendingTrend.Month] = []
+    var spendingTrend: SpendingTrend.Trend?
     var consumptionSummaries: [ConsumptionSummary] = []
 
     private let database: AppDatabase
@@ -77,6 +79,8 @@ struct ConsumptionSummary {
         loadMonthlyTotals()
         totalSpending = monthlyTotals.reduce(0) { $0 + $1.total }
 
+        loadSpendingTrend(now: now, calendar: cal)
+
         // Consumption summaries for each unit that has data
         loadConsumptionSummaries(year: year, month: month, prevYear: prevYear, prevMonth: prevMonth)
     }
@@ -87,6 +91,16 @@ struct ConsumptionSummary {
             let total = (try? database.totalSpending(year: period.year, month: period.month)) ?? 0
             return (year: period.year, month: period.month, total: total)
         }
+    }
+
+    /// Buckets by calendar month in the user's time zone, in Swift rather
+    /// than SQL, because SQLite's strftime would bucket the stored UTC
+    /// timestamps by UTC month.
+    private func loadSpendingTrend(now: Date, calendar: Calendar) {
+        let window = SpendingTrend.window(now: now, calendar: calendar)
+        let items = (try? database.lineItems(from: window.start, to: window.end)) ?? []
+        spendingTrendMonths = SpendingTrend.months(for: items, now: now, calendar: calendar)
+        spendingTrend = SpendingTrend.trend(of: spendingTrendMonths)
     }
 
     private func loadConsumptionSummaries(year: Int, month: Int, prevYear: Int, prevMonth: Int) {
