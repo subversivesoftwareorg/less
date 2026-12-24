@@ -48,7 +48,7 @@ The more data the app has, the sharper the insights become.
 |------|-------------|
 | **Dashboard** | Spending overview with charts broken down by category and consumption type |
 | **Documents** | Browse imported documents with extracted details and status |
-| **Line Items** | Searchable list of every extracted charge across all documents |
+| **Line Items** | Searchable list of every extracted charge across all documents, exportable as CSV |
 | **Periods** | Month-by-month breakdown to track changes over time |
 | **Categories** | Per-category deep dives showing vendors and trends |
 | **Insights** | AI-generated observations and suggestions based on your data |
@@ -69,6 +69,7 @@ Less is More is a Swift Package Manager project targeting macOS 14+.
 ```sh
 swift build              # debug build
 swift build -c release   # release build
+swift test               # unit tests (Tests/LessTests, Swift Testing)
 ```
 
 ## Distribution

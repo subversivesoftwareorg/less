@@ -56,6 +56,25 @@ import GRDB
         filteredItems.reduce(0) { $0 + $1.amount }
     }
 
+    /// CSV file contents for the items currently shown (search and category
+    /// filters applied), in the same order as the list.
+    func csvExportData(timeZone: TimeZone = .current) throws -> Data {
+        let vendorNames = Dictionary(
+            try database.allVendors().compactMap { vendor in vendor.id.map { ($0, vendor.name) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let categoryNames = Dictionary(
+            try database.allCategories().compactMap { category in category.id.map { ($0, category.name) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let rows = LineItemCSV.rows(
+            for: filteredItems,
+            vendorNames: vendorNames,
+            categoryNames: categoryNames
+        )
+        return LineItemCSV.data(for: rows, timeZone: timeZone)
+    }
+
     private func applyFilters(_ items: [LineItem]) -> [LineItem] {
         var result = items
 
