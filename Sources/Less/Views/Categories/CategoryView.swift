@@ -36,7 +36,7 @@ struct CategoryView: View {
 
                 if !lineItems.isEmpty {
                     ForEach(lineItems) { item in
-                        LineItemRow(item: item)
+                        LineItemRow(item: item, onChanged: { loadData() })
                     }
                 } else {
                     ContentUnavailableView {
