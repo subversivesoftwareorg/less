@@ -8,6 +8,12 @@ struct Vendor: Identifiable, Codable, Sendable {
     var defaultCategoryId: Int64?
     var isSubscription: Bool
     var notes: String
+
+    /// The key vendors are matched on: lowercased and trimmed, the same rule
+    /// DocumentProcessor uses when it resolves vendors during import.
+    static func normalizedName(for name: String) -> String {
+        name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 extension Vendor: FetchableRecord, MutablePersistableRecord {
