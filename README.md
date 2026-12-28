@@ -69,6 +69,7 @@ Less is More is a Swift Package Manager project targeting macOS 14+.
 ```sh
 swift build              # debug build
 swift build -c release   # release build
+swift test               # unit tests (Tests/LessTests, Swift Testing)
 ```
 
 ## Distribution

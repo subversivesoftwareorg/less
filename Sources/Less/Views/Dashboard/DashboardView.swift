@@ -132,6 +132,12 @@ struct DashboardView: View {
                         .padding(.horizontal)
                     }
 
+                    // Spending direction over the last year
+                    if !vm.spendingTrendMonths.isEmpty {
+                        SpendingTrendView(months: vm.spendingTrendMonths, trend: vm.spendingTrend)
+                            .padding(.horizontal)
+                    }
+
                     // Category breakdown
                     if !vm.categoryBreakdown.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {

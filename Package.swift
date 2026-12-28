@@ -22,5 +22,10 @@ let package = Package(
                 .process("Resources")
             ]
         ),
+        .testTarget(
+            name: "LessTests",
+            dependencies: ["Less"],
+            path: "Tests/LessTests"
+        ),
     ]
 )
